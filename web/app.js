@@ -123,10 +123,14 @@ async function renderPlan() {
 
 /* ---------- Live draft ---------- */
 
+function canonical(champ) {
+  const match = [...$("champ-list").options].map((o) => o.value).find((c) => c.toLowerCase() === champ.toLowerCase());
+  return match || champ;
+}
+
 function lockIn(champ) {
   if (!champ) return;
-  const match = [...$("champ-list").options].map((o) => o.value).find((c) => c.toLowerCase() === champ.toLowerCase());
-  state.actions.push(match || champ);
+  state.actions.push(canonical(champ));
   $("champ").value = "";
   runDraft();
 }
@@ -177,7 +181,7 @@ function meter(r, usSide) {
 
 async function runDraft() {
   const usSide = $("us-side").value;
-  const locked = $("locked").value.split(",").map((s) => s.trim()).filter(Boolean);
+  const locked = $("locked").value.split(",").map((s) => canonical(s.trim())).filter(Boolean);
   const body = { us: $("us").value, them: $("them").value, us_side: usSide, first_side: $("first-side").value,
                  actions: state.actions, locked, since: since() || null };
   const r = await getJSON("/api/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
