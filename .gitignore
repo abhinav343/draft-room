@@ -1,0 +1,16 @@
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed.
+# Keep the data repo next to this one (../stl-hackathon-2026-grid-starter) and never copy it in.
+*.zst
+*.jsonl
+series.csv
+meta/
+stl-hackathon-2026-grid-starter/
+# Caches built from the data are derivatives of it: also never committed.
+.cache/
+*.cache.json
+# Tooling
+__pycache__/
+.pytest_cache/
+.venv/
+.idea/workspace.xml
+.idea/shelf/
