@@ -66,3 +66,9 @@ def test_since_filters_by_date():
     gs = games()
     r = team_report(gs, "A", since=gs[2]["date"])
     assert r["games"]["n"] == 1
+
+
+def test_contested_counts_games_with_a_pick_or_ban():
+    r = team_report(games(), "A")
+    contested = {c["champ"]: c["n"] for c in r["contested"]}
+    assert contested["Jax"] == 3 and contested["Yone"] == 3 and contested["Lulu"] == 2

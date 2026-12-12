@@ -57,7 +57,7 @@ def team_report(games, team_id, since=None):
     mine = [(g, s) for g, s in mine if s]
     n = len(mine)
 
-    bans1, bans2, picks, pick_wins = Counter(), Counter(), Counter(), Counter()
+    bans1, bans2, picks, pick_wins, contested = Counter(), Counter(), Counter(), Counter(), Counter()
     first_phase, slots = Counter(), defaultdict(list)
     sides = {"blue": {"n": 0, "wins": 0}, "red": {"n": 0, "wins": 0}}
     first_draft = {"n": 0, "wins": 0}
@@ -72,6 +72,7 @@ def team_report(games, team_id, since=None):
             first_draft["n"] += 1
             first_draft["wins"] += won
         slot = 0
+        contested.update({a["champ"] for a in g["actions"] if a["side"] == s})
         for a in g["actions"]:
             if a["side"] != s:
                 continue
@@ -108,7 +109,8 @@ def team_report(games, team_id, since=None):
     name = next((g["teams"][s]["name"] for g, s in reversed(mine)), None)
     return {"team": {"id": team_id, "name": name}, "games": {"n": n, "wins": wins}, "sides": sides,
             "first_draft": first_draft, "bans_phase1": _ranked(bans1, n), "bans_phase2": _ranked(bans2, n),
-            "priority_picks": priority, "players": players, "fearless": fearless}
+            "priority_picks": priority, "players": players, "fearless": fearless,
+            "contested": _ranked(contested, n)}
 
 
 def teams(games, since=None):
