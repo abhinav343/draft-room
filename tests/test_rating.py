@@ -40,3 +40,10 @@ def test_prediction_with_no_picks_is_the_base():
     m = WinModel().fit(gs)
     p = m.predict("A", "B", [], [])
     assert p["p"] == p["base"] and p["draft_delta"] == 0
+
+
+def test_blue_bonus_can_be_fixed_from_training_games():
+    gs = [game(A, B, AP, BP, "blue") for _ in range(5)]
+    elo = Elo(blue_logit=0.0).fit(gs)
+    assert elo.blue_logit == 0.0
+    assert abs(elo.pregame(gs[0]) - 0.5) < 1e-9

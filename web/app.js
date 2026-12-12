@@ -23,7 +23,7 @@ async function init() {
   $("lown").textContent = LOW_N;
   TEAMS = data.teams;
   $("champ-list").innerHTML = data.champions.map((c) => `<option value="${esc(c)}">`).join("");
-  const opts = (sel) => TEAMS.map((t) => `<option value="${esc(t.id)}"${t.id === sel ? " selected" : ""}>${esc(t.name)} · ${t.n} games${t.event ? " · " + esc(t.event.split(" - ")[0]) : ""}</option>`).join("");
+  const opts = (sel) => TEAMS.map((t) => `<option value="${esc(t.id)}"${t.id === sel ? " selected" : ""}>${esc(t.name)} · ${t.n} games since 2025${t.event ? " · " + esc(t.event.split(" - ")[0]) : ""}</option>`).join("");
   const c9 = (TEAMS.find((t) => /Cloud9/.test(t.name)) || TEAMS[0]).id;
   const sameLeague = TEAMS.filter((t) => t.id !== c9 && (t.event || "").startsWith("LCS"));
   const opp = (sameLeague[0] || TEAMS.find((t) => t.id !== c9)).id;
@@ -36,10 +36,15 @@ async function init() {
   $("act").addEventListener("submit", (e) => { e.preventDefault(); lockIn($("champ").value.trim()); });
   $("undo").addEventListener("click", () => { state.actions.pop(); runDraft(); });
   $("reset").addEventListener("click", () => { state.actions = []; runDraft(); });
-  refresh();
+  const [hashTab, hashQuery] = location.hash.slice(1).split("?");
+  const demo = new URLSearchParams(hashQuery || "").get("actions");
+  if (demo) state.actions = demo.split(",").map((c) => c.trim()).filter(Boolean);
+  const fromHash = hashTab;
+  if (["scout", "plan", "draft"].includes(fromHash)) showTab(fromHash); else refresh();
 }
 
 function showTab(tab) {
+  if (location.hash.slice(1).split("?")[0] !== tab) history.replaceState(null, "", "#" + tab);
   state.tab = tab;
   document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   document.querySelectorAll(".tab").forEach((s) => { s.hidden = s.id !== tab; });
@@ -151,7 +156,7 @@ function meter(r, usSide) {
   const p = flip ? 1 - w.p : w.p, base = flip ? 1 - w.base : w.base;
   const lo = flip ? 1 - w.hi : w.lo, hi = flip ? 1 - w.lo : w.hi;
   const x = (v) => 10 + v * 580;
-  const delta = Math.round((p - base) * 100);
+  const delta = Math.round(p * 100) - Math.round(base * 100);  // match the rounded figures shown
   const color = usSide === "blue" ? "var(--blue)" : "var(--red)";
   return `<div class="meter"><h4>Our win chance</h4>
     <div class="big">${pct(p)}</div>

@@ -23,11 +23,12 @@ def sigmoid(x):
 
 
 class Elo:
-    def __init__(self, k=24.0, side_prior=50):
+    def __init__(self, k=24.0, side_prior=50, blue_logit=None):
         self.k = k
         self.side_prior = side_prior  # pseudo-games at 50% for the blue-side rate
+        self.fixed_blue = blue_logit  # give it to keep the side bonus out of the games being fitted
         self.ratings = {}
-        self.blue_logit = 0.0
+        self.blue_logit = 0.0 if blue_logit is None else blue_logit
         self._pregame = {}
 
     def rating(self, team_id):
@@ -39,8 +40,9 @@ class Elo:
 
     def fit(self, games):
         games = usable(games)
-        blue_wins = sum(g["winner_side"] == "blue" for g in games)
-        self.blue_logit = logit((blue_wins + self.side_prior / 2) / (len(games) + self.side_prior))
+        if self.fixed_blue is None:
+            blue_wins = sum(g["winner_side"] == "blue" for g in games)
+            self.blue_logit = logit((blue_wins + self.side_prior / 2) / (len(games) + self.side_prior))
         for g in games:
             b, r = g["teams"]["blue"]["id"], g["teams"]["red"]["id"]
             p = self.prob(b, r)

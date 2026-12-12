@@ -1,0 +1,73 @@
+{
+  "dataset": {
+    "games": 1720,
+    "complete_valid_games": 1667,
+    "series": 721,
+    "games_repeating_a_series_pick": 0,
+    "red_first_drafts_by_year": {
+      "2026": 228
+    },
+    "blue_win_rate": 0.5248950209958009
+  },
+  "roles": {
+    "players_with_10_plus_games": 251,
+    "median_share_in_main_role": 1.0,
+    "players_below_90_percent": 11
+  },
+  "prediction": {
+    "train_games": 1166,
+    "test_games": 501,
+    "test_from": "2025-09-11T08:00:00Z",
+    "test_to": "2026-10-12T23:00:00Z",
+    "rows": [
+      {
+        "model": "Blue side always (train rate)",
+        "n": 501,
+        "accuracy": 0.5269461077844312,
+        "log_loss": 0.6917115322214035
+      },
+      {
+        "model": "Team strength (Elo)",
+        "n": 501,
+        "accuracy": 0.6407185628742516,
+        "log_loss": 0.6525883646661697
+      },
+      {
+        "model": "Picks only (k=30)",
+        "n": 501,
+        "accuracy": 0.5429141716566867,
+        "log_loss": 0.6932010091052835
+      },
+      {
+        "model": "Picks only (k=100)",
+        "n": 501,
+        "accuracy": 0.5449101796407185,
+        "log_loss": 0.6864676590424084
+      },
+      {
+        "model": "Picks only (k=300)",
+        "n": 501,
+        "accuracy": 0.5409181636726547,
+        "log_loss": 0.6852764637946288
+      },
+      {
+        "model": "Elo + picks (k=30)",
+        "n": 501,
+        "accuracy": 0.6387225548902196,
+        "log_loss": 0.6487468317959779
+      },
+      {
+        "model": "Elo + picks (k=100)",
+        "n": 501,
+        "accuracy": 0.6467065868263473,
+        "log_loss": 0.6444598299104939
+      },
+      {
+        "model": "Elo + picks (k=300)",
+        "n": 501,
+        "accuracy": 0.6387225548902196,
+        "log_loss": 0.6450286392848467
+      }
+    ]
+  }
+}
