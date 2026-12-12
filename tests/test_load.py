@@ -52,3 +52,16 @@ def test_incomplete_draft_is_flagged():
         out.append(json.dumps(env))
     g1, g2 = parse_series(out, META, {})
     assert not g1["complete"] and g2["complete"]
+
+
+def test_game_without_exactly_five_players_per_team_is_incomplete():
+    import json
+    out = []
+    for line in two_game_series():
+        env = json.loads(line)
+        for e in env["events"]:
+            if e.get("includesFullState") and e["seriesState"]["games"]:
+                e["seriesState"]["games"][1]["teams"][0]["players"].pop()
+        out.append(json.dumps(env))
+    g1, g2 = parse_series(out, META, {})
+    assert g1["complete"] and not g2["complete"]

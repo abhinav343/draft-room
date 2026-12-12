@@ -14,11 +14,13 @@ from pathlib import Path
 
 from compression import zstd
 
-from .roles import assign_roles
+from .roles import assign_roles, game_bot_sign, settle_roles
 
 START_ITEM_SECONDS = 90          # purchases before this game time are starting items
 LANE_WINDOW = (120, 420)         # game seconds used for early lane positions
-CACHE_VERSION = 1
+CAMP_KILLS = {"player-killed-ATierNPC", "player-killed-BTierNPC"}
+GOLD_SECONDS = 300               # net worth sampled at about five minutes
+CACHE_VERSION = 7
 
 
 def default_data_dir():
@@ -41,7 +43,9 @@ def parse_series(lines, series_meta, game_meta=None):
     session = 0
     final = None
     start_items = {}    # (game id, player id) -> [item names]
-    lane_points = {}    # (game id, player id) -> [y - x]
+    lane_points = {}    # (game id, player id) -> [x - y]
+    camps = {}          # (game id, player id) -> early jungle camp kills
+    gold = {}           # (game id, player id) -> net worth at the last sample up to GOLD_SECONDS
 
     for line in lines:
         if '"grid-started-feed"' in line:
@@ -65,33 +69,45 @@ def parse_series(lines, series_meta, game_meta=None):
                 name = ((e.get("target") or {}).get("stateDelta") or {}).get("name")
                 if name:
                     start_items.setdefault((game["id"], e["actor"]["id"]), []).append(name)
+            if e["type"] in CAMP_KILLS and seconds is not None and seconds <= LANE_WINDOW[1]:
+                key = (game["id"], e["actor"]["id"])
+                camps[key] = camps.get(key, 0) + 1
             if seconds is not None and LANE_WINDOW[0] <= seconds <= LANE_WINDOW[1]:
                 for t in game.get("teams") or []:
                     for pl in t.get("players") or []:
                         pos = pl.get("position")
                         if pos:
-                            lane_points.setdefault((game["id"], pl["id"]), []).append(pos["y"] - pos["x"])
+                            lane_points.setdefault((game["id"], pl["id"]), []).append(pos["x"] - pos["y"])
+                        if seconds <= GOLD_SECONDS and pl.get("netWorth") is not None:
+                            gold[(game["id"], pl["id"])] = pl["netWorth"]
 
     if not final:
         return []
     out = []
     for idx, g in enumerate(final.get("games") or []):
-        teams = {}
+        evidence_by_side, raw = {}, {}
         for t in g.get("teams") or []:
             side = t.get("side")
             if side not in ("blue", "red"):
                 continue
+            playing = [pl for pl in t.get("players") or [] if (pl.get("character") or {}).get("name")]
             evidence = []
-            for slot, pl in enumerate(t.get("players") or []):
+            for slot, pl in enumerate(playing):
                 pts = lane_points.get((g["id"], pl["id"]))
                 evidence.append({"id": pl["id"], "slot": slot, "start_items": start_items.get((g["id"], pl["id"]), []),
-                                 "lane_d": statistics.median(pts) if pts else None})
-            roles = assign_roles(evidence)
+                                 "lane_d": statistics.median(pts) if pts else None,
+                                 "camps": camps.get((g["id"], pl["id"]), 0),
+                                 "gold": gold.get((g["id"], pl["id"]))})
+            evidence_by_side[side], raw[side] = evidence, (t, playing)
+        bot_sign = game_bot_sign(list(evidence_by_side.values()))
+        teams = {}
+        for side, (t, playing) in raw.items():
+            roles = assign_roles(evidence_by_side[side], bot_sign)
             teams[side] = {
                 "id": t["id"], "name": t.get("name"), "won": bool(t.get("won")),
                 "players": [{"id": pl["id"], "name": pl.get("name"),
                              "champ": (pl.get("character") or {}).get("name"), "role": roles.get(pl["id"])}
-                            for pl in t.get("players") or []],
+                            for pl in playing],
             }
         if set(teams) != {"blue", "red"}:
             continue
@@ -112,7 +128,8 @@ def parse_series(lines, series_meta, game_meta=None):
             "valid": bool(final.get("valid", True)) and meta.get("valid", True),
             "first_drafter": actions[0]["side"] if actions else None,
             "actions": actions, "winner_side": winner, "teams": teams,
-            "complete": len(actions) == 20 and winner is not None and bool(g.get("finished", True)),
+            "complete": (len(actions) == 20 and winner is not None and bool(g.get("finished", True))
+                         and all(len(teams[s]["players"]) == 5 for s in ("blue", "red"))),
         })
     return out
 
@@ -124,8 +141,11 @@ def _read_csv(path):
 
 def _parse_file(job):
     path, series_meta, game_meta = job
-    with zstd.open(path, "rt", encoding="utf-8") as f:
-        return parse_series(f, series_meta, game_meta)
+    try:
+        with zstd.open(path, "rt", encoding="utf-8") as f:
+            return parse_series(f, series_meta, game_meta)
+    except Exception as exc:  # name the file: worker errors are otherwise hard to trace
+        raise RuntimeError(f"failed to parse {path}: {exc!r}") from None
 
 
 def load_games(data_dir=None, cache_dir=None, processes=None):
@@ -152,13 +172,16 @@ def load_games(data_dir=None, cache_dir=None, processes=None):
             if r["title"] == "lol" and r.get("session", "1") == "1":
                 game_meta[r["game_id"]] = {"patch": r["patch"] or None, "game_no": int(r["game_number"]),
                                            "valid": r["session_valid"] == "True"}
+    by_file = {Path(r["file"]).name: {"series": r["series_id"], "event": r["event"], "stage": r["stage"],
+                                      "date": r["scheduled_start"]} for r in _read_csv(series_csv)}
     jobs = []
-    for r in _read_csv(series_csv):
-        meta = {"series": r["series_id"], "event": r["event"], "stage": r["stage"], "date": r["scheduled_start"]}
-        jobs.append((str(data_dir / r["file"]), meta, game_meta))
+    for path in files:  # every feed file, including any series.csv does not list
+        sid = path.name.split("_")[1]
+        jobs.append((str(path), by_file.get(path.name, {"series": sid, "event": None, "stage": None, "date": None}), game_meta))
     with Pool(processes or min(8, os.cpu_count() or 1)) as pool:
         parsed = pool.map(_parse_file, jobs, chunksize=4)
     games = sorted((g for gs in parsed for g in gs), key=lambda g: (g["date"] or "", g["series"], g["game_no"]))
+    settle_roles(games)
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"stamp": stamp, "games": games}), encoding="utf-8")
     return games

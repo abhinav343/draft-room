@@ -1,8 +1,9 @@
 """Invented GRID-style feeds for tests. No real match data lives in this repo."""
 import json
 
-ROLE_ITEMS = ["Doran's Shield", "Gustwalker Hatchling", "Doran's Ring", "Doran's Blade", "World Atlas"]
-LANE_POS = [(1500, 11000), (5000, 6000), (7000, 7200), (11000, 1500), (11200, 1700)]  # top, jg, mid, bot, sup
+ROLE_ITEMS = ["Doran's Shield", "Health Potion", "Doran's Ring", "Doran's Blade", "Health Potion"]
+# GRID positions: top lane has x - y large, bot lane x - y very negative (top, jg, mid, bot, sup).
+LANE_POS = [(11000, 1500), (6000, 5000), (7200, 7000), (1500, 11000), (1700, 11200)]
 
 STANDARD = "BbRbBbRbBbRbBpRpRpBpBpRpRbBbRbBbRpBpBpRp"
 
@@ -59,10 +60,16 @@ class Feed:
                           "target": {"type": "item", "stateDelta": {"name": ROLE_ITEMS[i]}},
                           "seriesState": {"id": self.sid, "games": [{"id": gid, "clock": {"currentSeconds": second}}]}})
 
+    def camps(self, gid, player_id, n=4, second=100):
+        for _ in range(n):
+            self.env({"type": "player-killed-BTierNPC", "actor": {"type": "player", "id": player_id, "state": {}},
+                      "target": {}, "seriesState": {"id": self.sid, "games": [{"id": gid, "clock": {"currentSeconds": second}}]}})
+
     def positions(self, gid, teams_players, second=200, mirror=False):
         teams = []
         for tid, pids in teams_players:
-            teams.append({"id": tid, "players": [{"id": pid, "position": {"x": LANE_POS[i][0], "y": LANE_POS[i][1]}}
+            teams.append({"id": tid, "players": [{"id": pid, "position": {"x": LANE_POS[i][0], "y": LANE_POS[i][1]},
+                                                  "netWorth": [2100, 2000, 2200, 2300, 1400][i]}
                                                 for i, pid in enumerate(pids)]})
         self.env({"type": "player-completed-increaseLevel", "actor": {"type": "player", "id": "x", "state": {}},
                   "target": {}, "seriesState": {"id": self.sid, "games": [{"id": gid, "clock": {"currentSeconds": second}, "teams": teams}]}})
@@ -87,12 +94,16 @@ def two_game_series():
     B = ("20", ["b1", "b2", "b3", "b4", "b5"])
     f.start_game("g1")
     f.purchases("g1", [A, B])
+    f.camps("g1", "a2")
+    f.camps("g1", "b2")
     f.positions("g1", [A, B])
     f.start_game("gx")
     f.purchases("gx", [A, B])
     f.rollback_game("gx")
     f.start_game("g2")
     f.purchases("g2", [A, B])
+    f.camps("g2", "a2")
+    f.camps("g2", "b2")
     f.positions("g2", [A, B])
     a_champs1 = ["Jax", "Vi", "Azir", "Varus", "Rell"]
     b_champs1 = ["Gnar", "Sejuani", "Orianna", "Kai'Sa", "Nautilus"]
