@@ -80,3 +80,10 @@ def test_fearless_plan_spends_contested_comfort_early():
     assert champs["Azir"]["advice"] == "can hold"         # B never touches Azir
     assert champs["Azir"]["n"] == 6 and "contest" in champs["Azir"]
     assert plan["games_in_series"] == 3
+
+
+def test_one_game_pool_entries_are_not_used_as_evidence():
+    gs, us, them, model, roles = setup()
+    d = Draft("blue")
+    out = suggest(d, "blue", us, them, model, roles, k=20)
+    assert "Syndra" not in {s["champ"] for s in out["suggestions"]}  # b3 played Syndra once

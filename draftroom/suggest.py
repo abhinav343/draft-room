@@ -8,6 +8,7 @@ model's small champion effect only breaks near-ties.
 from collections import Counter, defaultdict
 
 SPEND_EARLY = 0.3   # opponent picks or bans it in at least 30% of their games
+MIN_POOL_GAMES = 2  # a champion played once is not evidence of a pool
 
 
 def champion_roles(games):
@@ -44,7 +45,7 @@ def _comfort_rows(report, open_roles, unavailable, roles):
             continue
         for row in p["pool"]:
             champ = row["champ"]
-            if champ in unavailable or roles.get(champ, p["role"]) not in open_roles:
+            if row["n"] < MIN_POOL_GAMES or champ in unavailable or roles.get(champ, p["role"]) not in open_roles:
                 continue
             score, total = _comfort(p, row)
             reason = f"{p['name']} ({p['role']}) played it in {row['n']} of {total} games, {row['wins']} wins"
@@ -57,7 +58,7 @@ def _priority_rows(report, open_roles, unavailable, roles):
     out = []
     for row in report["priority_picks"]:
         champ = row["champ"]
-        if champ in unavailable or row["first_phase"] == 0 or roles.get(champ) not in open_roles:
+        if champ in unavailable or row["first_phase"] < MIN_POOL_GAMES or roles.get(champ) not in open_roles:
             continue
         out.append((champ, 0.5 * row["first_phase"] / n,
                     f"first-phase pick in {row['first_phase']} of {n} games", roles.get(champ)))
