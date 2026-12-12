@@ -20,7 +20,7 @@ START_ITEM_SECONDS = 90          # purchases before this game time are starting 
 LANE_WINDOW = (120, 420)         # game seconds used for early lane positions
 CAMP_KILLS = {"player-killed-ATierNPC", "player-killed-BTierNPC"}
 GOLD_SECONDS = 300               # net worth sampled at about five minutes
-CACHE_VERSION = 7
+CACHE_VERSION = 8
 
 
 def default_data_dir():
@@ -104,8 +104,8 @@ def parse_series(lines, series_meta, game_meta=None):
         for side, (t, playing) in raw.items():
             roles = assign_roles(evidence_by_side[side], bot_sign)
             teams[side] = {
-                "id": t["id"], "name": t.get("name"), "won": bool(t.get("won")),
-                "players": [{"id": pl["id"], "name": pl.get("name"),
+                "id": t["id"], "name": (t.get("name") or "").strip(), "won": bool(t.get("won")),
+                "players": [{"id": pl["id"], "name": (pl.get("name") or "").strip(),
                              "champ": (pl.get("character") or {}).get("name"), "role": roles.get(pl["id"])}
                             for pl in playing],
             }
