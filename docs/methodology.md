@@ -60,3 +60,11 @@ On the opponent's turns the same scores, from their side, show what they are lik
 ## Fearless plan
 
 For each of our players, their most-played champions in the chosen period. "They pick/ban" counts the opponent's games in which they picked or banned the champion. At 30% or more, the champion is marked **spend early**: the opponent is likely to take or ban it later in the series, so it is worth using while it is open. Below 30% it is marked **can hold**. A player with fewer champions on 3 or more games than the series has games gets a warning.
+
+## Design choices
+
+- **A local app, not a website.** The data licence forbids sharing the match data, so Draft Room reads your own copy of it and nothing leaves your machine. A coach also needs it live during a draft, which rules out a printed report.
+- **Considered and dropped.** A notebook that prints a scouting PDF was simpler, but it is a report rather than a tool and cannot follow a live draft. A Kotlin desktop app would have taken much longer to build and given a coach nothing extra.
+- **Nothing to install.** The code uses only the Python standard library, which can read the compressed feeds directly, and the front end is plain HTML, CSS and JavaScript.
+- **No claim that the draft decides the game.** The validation above shows team strength does most of the work, so the win meter is team strength plus a small, uncertain draft shift. A meter that overstated the draft would look impressive and be wrong.
+- **League of Legends drafting only.** No VALORANT, and no in-game analysis beyond what the draft needs.
