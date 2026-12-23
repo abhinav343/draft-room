@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .draft import Draft, IllegalAction
 from .rating import WinModel
 from .scout import team_report, teams as list_teams
+from .series import clean_picks, fill_plan, what_if
 from .suggest import champion_roles, fearless_plan, suggest
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -18,8 +19,9 @@ LOW_N = 5  # fewer games than this is shown as low confidence
 
 
 class App:
-    def __init__(self, games):
+    def __init__(self, games, demo=False):
         self.games = games
+        self.demo = demo  # made-up games: the page says so
         self.model = WinModel().fit(games)
         self.roles = champion_roles(games)
         self.champions = sorted({a["champ"] for g in games for a in g["actions"]} |
@@ -29,7 +31,7 @@ class App:
         rows = list_teams(self.games, since)
         for r in rows:
             r["rating"] = round(self.model.elo.rating(r["id"]))
-        return {"teams": rows, "champions": self.champions, "low_n": LOW_N}
+        return {"teams": rows, "champions": self.champions, "low_n": LOW_N, "demo": self.demo}
 
     def scout(self, team, since=None):
         out = team_report(self.games, team, since)
@@ -43,6 +45,24 @@ class App:
         out["us"], out["them"] = us_r["team"], them_r["team"]
         out["low_n"] = LOW_N
         return out
+
+    def series(self, body):
+        us, them, n = body.get("us"), body.get("them"), body.get("games", 3)
+        picks = body.get("picks") or []
+        if us == them:
+            return {"error": "choose two different teams"}
+        if n not in (3, 5):
+            return {"error": "games must be 3 or 5"}
+        if not isinstance(picks, list) or not all(isinstance(g, dict) and all(isinstance(c, str) for c in g.values())
+                                                  for g in picks):
+            return {"error": "picks must be a list with one {player id: champion} object per game"}
+        since = body.get("since")
+        us_r, them_r = team_report(self.games, us, since), team_report(self.games, them, since)
+        kept, notes = clean_picks(us_r, them_r, picks, n, set(self.champions))
+        if body.get("fill"):
+            kept = fill_plan(us_r, them_r, kept)
+        return {"us": us_r["team"], "them": them_r["team"], "games": what_if(us_r, them_r, kept),
+                "notes": notes, "low_n": LOW_N}
 
     def draft(self, body, since=None):
         us, them = body.get("us"), body.get("them")
@@ -116,14 +136,17 @@ class Handler(BaseHTTPRequestHandler):
         return self._static(url.path)
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/draft":
+        action = {"/api/draft": self.app.draft, "/api/series": self.app.series}.get(urlparse(self.path).path)
+        if action is None:
             return self.send_error(404)
         try:
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or b"{}")
         except (ValueError, json.JSONDecodeError):
             return self._json({"error": "body must be JSON"}, 400)
-        return self._json(self.app.draft(body))
+        if not isinstance(body, dict):
+            return self._json({"error": "body must be a JSON object"}, 400)
+        return self._json(action(body))
 
 
 def make_server(app, host="127.0.0.1", port=8000):

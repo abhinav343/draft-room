@@ -7,10 +7,11 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="demo-banner" class="demo-banner" hidden><strong>Demo mode.</strong> The teams, players and results here are made up. To see the real ones, add the GRID data (steps in the README).</div>
 <header>
   <div class="brand">
     <h1>Draft Room</h1>
-    <p>League of Legends draft prep from GRID match data. Every number shows how many games it rests on; fewer than <span id="lown">5</span> is greyed out.</p>
+    <p>League of Legends draft prep<span id="source"> from GRID match data</span>. Every number shows how many games it rests on; fewer than <span id="lown">5</span> is greyed out.</p>
   </div>
   <div class="controls">
     <label>Our team <select id="us"></select></label>
@@ -25,6 +26,7 @@
   <nav role="tablist">
     <button role="tab" data-tab="scout" aria-selected="true">Scout</button>
     <button role="tab" data-tab="plan" aria-selected="false">Fearless plan</button>
+    <button role="tab" data-tab="series" aria-selected="false">Series what if</button>
     <button role="tab" data-tab="draft" aria-selected="false">Live draft</button>
   </nav>
 </header>
@@ -34,10 +36,21 @@
 
   <section id="plan" class="tab" hidden>
     <div class="row">
-      <label>Series <select id="series"><option value="3">Best of 3</option><option value="5">Best of 5</option></select></label>
+      <label>Series <select id="plan-games"><option value="3">Best of 3</option><option value="5">Best of 5</option></select></label>
       <p class="note">In Fearless a champion picked by either team is gone for the rest of the series. A comfort pick the opponent also picks or bans often is worth spending early; one they never touch can wait.</p>
     </div>
     <div id="plan-body"></div>
+  </section>
+
+  <section id="series" class="tab" hidden>
+    <div class="row">
+      <label>Series <select id="series-games"><option value="3">Best of 3</option><option value="5">Best of 5</option></select></label>
+      <button type="button" id="series-fill">Fill our open picks</button>
+      <button type="button" id="series-clear">Clear all</button>
+    </div>
+    <p class="note">Choose a champion for any player in any game and see what both teams have left afterwards. "Fill our open picks" gives each of our players the champions they play most and win with, using the ones the opponent also goes for first. This counts champions only; it doesn't predict who wins.</p>
+    <div id="series-notes" class="warning" role="status" hidden></div>
+    <div id="series-body"></div>
   </section>
 
   <section id="draft" class="tab" hidden>
@@ -69,7 +82,7 @@
   </section>
 </main>
 <datalist id="champ-list"></datalist>
-<footer>Data: GRID esports feeds supplied for the Cloud9 × JetBrains hackathon, read from your local copy. Nothing leaves this machine.</footer>
+<footer id="footer">Data: GRID esports feeds supplied for the Cloud9 × JetBrains hackathon, read from your local copy. Nothing leaves this machine.</footer>
 <script src="app.js"></script>
 </body>
 </html>

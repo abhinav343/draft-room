@@ -6,7 +6,7 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 const ROLE_ORDER = ["top", "jungle", "mid", "bot", "support"];
 let LOW_N = 5;
 let TEAMS = [];
-const state = { tab: "scout", actions: [] };
+const state = { tab: "scout", actions: [], series: [] };
 
 async function getJSON(url, options) {
   const r = await fetch(url, options);
@@ -22,6 +22,11 @@ async function init() {
   LOW_N = data.low_n;
   $("lown").textContent = LOW_N;
   TEAMS = data.teams;
+  if (data.demo) {
+    $("demo-banner").hidden = false;
+    $("source").textContent = "";
+    $("footer").textContent = "Demo mode: made-up teams, players and results. Nothing leaves this machine.";
+  }
   $("champ-list").innerHTML = data.champions.map((c) => `<option value="${esc(c)}">`).join("");
   const opts = (sel) => TEAMS.map((t) => `<option value="${esc(t.id)}"${t.id === sel ? " selected" : ""}>${esc(t.name)} · ${t.n} games since 2025${t.event ? " · " + esc(t.event.split(" - ")[0]) : ""}</option>`).join("");
   const c9 = (TEAMS.find((t) => /Cloud9/.test(t.name)) || TEAMS[0]).id;
@@ -29,8 +34,12 @@ async function init() {
   const opp = (sameLeague[0] || TEAMS.find((t) => t.id !== c9)).id;
   $("us").innerHTML = opts(c9);
   $("them").innerHTML = opts(opp);
+  for (const id of ["us", "them"]) $(id).addEventListener("change", () => { state.series = []; });
   for (const id of ["us", "them", "since"]) $(id).addEventListener("change", refresh);
-  $("series").addEventListener("change", renderPlan);
+  $("plan-games").addEventListener("change", renderPlan);
+  $("series-games").addEventListener("change", () => renderSeries());
+  $("series-fill").addEventListener("click", () => renderSeries(true));
+  $("series-clear").addEventListener("click", () => { state.series = []; renderSeries(); });
   for (const id of ["us-side", "first-side", "locked"]) $(id).addEventListener("change", runDraft);
   document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
   $("act").addEventListener("submit", (e) => { e.preventDefault(); lockIn($("champ").value.trim()); });
@@ -39,8 +48,9 @@ async function init() {
   const [hashTab, hashQuery] = location.hash.slice(1).split("?");
   const demo = new URLSearchParams(hashQuery || "").get("actions");
   if (demo) state.actions = demo.split(",").map((c) => c.trim()).filter(Boolean);
+  if (new URLSearchParams(hashQuery || "").has("fill")) state.fillFirst = true;  // #series?fill opens with our picks filled
   const fromHash = hashTab;
-  if (["scout", "plan", "draft"].includes(fromHash)) showTab(fromHash); else refresh();
+  if (["scout", "plan", "series", "draft"].includes(fromHash)) showTab(fromHash); else refresh();
 }
 
 function showTab(tab) {
@@ -54,6 +64,7 @@ function showTab(tab) {
 function refresh() {
   if (state.tab === "scout") renderScout();
   if (state.tab === "plan") renderPlan();
+  if (state.tab === "series") { renderSeries(Boolean(state.fillFirst)); state.fillFirst = false; }
   if (state.tab === "draft") runDraft();
 }
 
@@ -107,7 +118,7 @@ async function renderScout() {
 /* ---------- Fearless plan ---------- */
 
 async function renderPlan() {
-  const us = $("us").value, them = $("them").value, games = $("series").value;
+  const us = $("us").value, them = $("them").value, games = $("plan-games").value;
   const r = await getJSON(`/api/plan?us=${encodeURIComponent(us)}&them=${encodeURIComponent(them)}&games=${games}&since=${since()}`);
   const cards = r.players.map((p) => {
     const rows = p.champs.map((c) => `<tr${lowClass(c.n)}><td>${esc(c.champ)}</td><td class="num">${c.n}</td><td class="num">${c.wins}–${c.n - c.wins}</td>
@@ -119,6 +130,85 @@ async function renderPlan() {
   }).join("");
   $("plan-body").innerHTML = `<p class="note">${esc(r.us.name || teamName(us))} against ${esc(r.them.name || teamName(them))} (${r.opponent_games} opponent games). "They pick/ban" counts the opponent's games where they picked or banned that champion.</p>
     <div class="grid" style="margin-top:12px">${cards}</div>`;
+}
+
+/* ---------- Series what if ---------- */
+
+let seriesCall = 0;
+
+function pickCell(p, game, taken, lowComfort) {
+  const chosen = game.picks[p.id] || "";
+  const free = (c) => c === chosen || !taken.has(c);
+  const pool = p.left.filter((r) => free(r.champ));
+  const known = new Set(pool.map((r) => r.champ));
+  const gone = new Set(game.gone);
+  const option = (c, text) => `<option value="${esc(c)}"${c === chosen ? " selected" : ""}>${esc(text)}</option>`;
+  const others = [...$("champ-list").options].map((o) => o.value).filter((c) => !known.has(c) && !gone.has(c) && free(c));
+  const label = `${p.name}, game ${game.game_no}`;
+  return `<td><select data-game="${game.game_no - 1}" data-player="${esc(p.id)}" aria-label="${esc(label)}">
+      <option value="">open</option>
+      <optgroup label="Played it: games, wins–losses">${pool.map((r) => option(r.champ, `${r.champ} · ${r.n}, ${r.wins}–${r.n - r.wins}`)).join("")}</optgroup>
+      <optgroup label="Any other champion">${others.map((c) => option(c, c)).join("")}</optgroup>
+    </select><span class="left${p.comfort <= lowComfort ? " few" : ""}">${p.comfort} comfort left</span></td>`;
+}
+
+function costList(game, us, them) {
+  if (!game.used.length) return `<p class="note">No picks chosen yet.</p>`;
+  const rows = game.used.map((u) => {
+    const also = u.also.map((a) => `${esc(a.name)} (${a.team === "us" ? esc(us) : esc(them)}, ${a.n} games)`).join(", ");
+    return `<li><strong>${esc(u.champ)}</strong> <span class="by-${u.team}">${esc(u.name)}</span>
+      <span class="why">${also ? "Also gone for " + also : "Nobody else here has 2+ games on it"}</span></li>`;
+  });
+  return `<ul class="costs">${rows.join("")}</ul>`;
+}
+
+async function renderSeries(fill = false) {
+  const call = ++seriesCall;
+  const games = Number($("series-games").value);
+  const r = await getJSON("/api/series", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ us: $("us").value, them: $("them").value, games, picks: state.series.slice(0, games), since: since() || null, fill }) });
+  if (call !== seriesCall) return;  // a newer choice is already on its way
+  const notes = $("series-notes");
+  notes.hidden = !(r.error || (r.notes && r.notes.length));
+  notes.textContent = r.error ? `Can't plan this series: ${r.error}.` : (r.notes || []).join(" ");
+  if (r.error) { $("series-body").innerHTML = ""; return; }
+  state.series = r.games.map((g) => g.picks);
+  const us = r.us.name || teamName($("us").value), them = r.them.name || teamName($("them").value);
+  const block = (key, name) => {
+    const players = r.games[0][key];
+    const rows = players.map((p, i) => `<tr><th scope="row">${esc(p.name)}<span>${esc(p.role || "")}</span></th>${r.games.map((g) => {
+      const taken = new Set(g.used.map((u) => u.champ));
+      return pickCell(g[key][i], g, taken, games - g.game_no);
+    }).join("")}</tr>`).join("");
+    const total = (g) => g[key].reduce((a, p) => a + p.comfort, 0);
+    const start = total(r.games[0]);
+    return `<tbody class="team-${key}"><tr class="team"><th scope="rowgroup">${esc(name)}</th>${r.games.map((g) =>
+      `<td>${players.length ? `${total(g)}${g.game_no > 1 ? ` of ${start}` : ""} comfort champions` : "no games in this period"}</td>`).join("")}</tr>${rows}</tbody>`;
+  };
+  const focus = document.activeElement && document.activeElement.dataset ? { ...document.activeElement.dataset } : {};
+  $("series-body").innerHTML = `
+    <div class="series-wrap" tabindex="0" role="region" aria-label="Series plan"><table class="series-table"><thead><tr><th></th>${r.games.map((g) => `<th scope="col"><span class="game">Game ${g.game_no}</span>
+      <span class="gone">${g.gone.length ? g.gone.length + " champions gone" : "everything open"}</span>
+      <button type="button" data-open="${g.game_no - 1}">Open in live draft</button></th>`).join("")}</tr></thead>
+      ${block("us", us)}${block("them", them)}</table></div>
+    <p class="note">A comfort champion is one the player has at least 3 games on in this period. The count turns orange when a player has fewer comfort champions left than games left to play.</p>
+    <h2>What each game uses up</h2>
+    <div class="grid">${r.games.map((g) => `<div class="card"><h3>Game ${g.game_no}</h3>${costList(g, us, them)}</div>`).join("")}</div>`;
+  $("series-body").querySelectorAll("select").forEach((s) => s.addEventListener("change", () => {
+    const g = Number(s.dataset.game);
+    while (state.series.length <= g) state.series.push({});
+    if (s.value) state.series[g][s.dataset.player] = s.value; else delete state.series[g][s.dataset.player];
+    renderSeries();
+  }));
+  $("series-body").querySelectorAll("button[data-open]").forEach((b) => b.addEventListener("click", () => {
+    $("locked").value = r.games[Number(b.dataset.open)].gone.join(", ");
+    state.actions = [];
+    showTab("draft");
+  }));
+  if (focus.player) {  // the table was rebuilt: put the keyboard back where it was
+    const again = [...$("series-body").querySelectorAll("select")].find((s) => s.dataset.player === focus.player && s.dataset.game === focus.game);
+    if (again) again.focus({ preventScroll: true });
+  }
 }
 
 /* ---------- Live draft ---------- */
